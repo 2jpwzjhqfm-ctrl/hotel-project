@@ -6,6 +6,7 @@ from hotel.booking_service import BookingService
 from hotel.billing_service import BillingService
 from hotel.report_service import ReportService
 from hotel.exceptions import HotelError
+from hotel.optimization import allocate_repair_funds, OptimizationError
 
 # --- Создание служб и наполнение данными (интеграция модулей) ---
 bs = BookingService()
@@ -51,6 +52,7 @@ def layout(title, body, message=""):
       <a href="/booking">Бронирование</a>
       <a href="/billing">Расчёт и услуги</a>
       <a href="/reports">Отчёты</a>
+       <a href="/optimization">Оптимизация</a>
     </nav>
   </div>
 </header>
@@ -212,6 +214,44 @@ def reports_page():
             '<th>Заезд</th><th>Выезд</th><th>Статус</th></tr></thead><tbody>'
             + rows + "</tbody></table></div>")
     return layout("Отчёты", body)
+@app.route("/optimization", methods=["GET", "POST"])
+def optimization_page():
+    message, result = "", None
+    if request.method == "POST":
+        try:
+            budget = int(request.form["budget"])
+            result = allocate_repair_funds(bs.rooms, budget)
+            message = f"Оптимальный план найден: суммарный прирост {result[1]:,} руб/сутки."
+        except (OptimizationError, ValueError) as e:
+            message = f"Ошибка: {e}"
+    rows = ""
+    total_cost = 0
+    if result and result[0]:
+        rows = "".join(
+            f"<tr><td><b>{p['room']}</b></td><td>{p['category']}</td>"
+            f"<td>{p['repair']}</td><td class='num'>{p['cost']:,} ₽</td>"
+            f"<td class='num'>+{p['gain']:,} ₽/сутки</td></tr>"
+            for p in result[0])
+        total_cost = sum(p["cost"] for p in result[0])
+    plan_html = ""
+    if result:
+        plan_html = f"""<div class="panel"><h3 class="panel-title">Оптимальный план ремонта</h3>
+<table class="table"><thead><tr><th>Номер</th><th>Категория</th><th>Вид ремонта</th>
+<th>Затраты</th><th>Прирост цены</th></tr></thead><tbody>{rows}
+<tr class='total'><td><b>Итого</b></td><td colspan="2">Затраты: {total_cost:,} ₽,
+остаток бюджета: {result[2]:,} ₽</td>
+<td class='num' colspan="2"><b>Прирост: {result[1]:,} ₽/сутки</b></td></tr>
+</tbody></table></div>"""
+    body = f"""<div class="panel">
+<h3 class="panel-title">Распределение средств на ремонт номерного фонда</h3>
+<p class="subtitle">Динамическое программирование: максимизация прироста выручки
+при заданном бюджете. Варианты ремонта: косметический (30% цены номера, +10%),
+стандартный (60%, +20%), капитальный (100%, +35%).</p>
+<form method="post" class="form">
+  <label>Бюджет ремонта, руб.<input type="number" name="budget" value="30000" min="0" step="500"></label>
+  <button class="btn btn-primary" type="submit">Рассчитать оптимальный план</button>
+</form></div>""" + plan_html
+    return layout("Оптимизация", body, message)
 
 
 if __name__ == "__main__":
