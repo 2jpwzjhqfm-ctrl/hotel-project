@@ -7,8 +7,8 @@ from hotel.billing_service import BillingService
 from hotel.report_service import ReportService
 from hotel.exceptions import HotelError
 from hotel.optimization import allocate_repair_funds, OptimizationError
+from hotel.debug_logger import DebugLogger
 
-# --- Создание служб и наполнение данными (интеграция модулей) ---
 bs = BookingService()
 bs.add_room(Room(101, "Стандарт", 3500))
 bs.add_room(Room(102, "Стандарт", 3500))
@@ -16,6 +16,7 @@ bs.add_room(Room(103, "Комфорт", 5000))
 bs.add_room(Room(201, "Люкс", 9000))
 bs.add_guest(Guest(1, "Иванов Иван Иванович", "+7-900-111-11-11"))
 bs.add_guest(Guest(2, "Петров Пётр Петрович", "+7-900-222-22-22"))
+logger = DebugLogger("debug.log")
 billing = BillingService(bs)
 reports = ReportService(bs)
 app = Flask(__name__)
@@ -106,9 +107,11 @@ def booking():
             date_from = date.fromisoformat(request.form["date_from"])
             date_to = date.fromisoformat(request.form["date_to"])
             b = bs.create_booking(room_number, guest_id, date_from, date_to)
+            logger.info(f"Создана бронь №{b.id}: номер {b.room.number}, гость {b.guest.full_name}")
             message = f"Бронь №{b.id} создана: номер {b.room.number}, {b.nights} суток."
         except (HotelError, ValueError) as e:
             message = f"Ошибка: {e}"
+            logger.error(f"Ошибка бронирования: {e}")
     guests = "".join(f'<option value="{g.id}">{g.full_name}</option>' for g in bs.guests)
     options = "".join(
         f'<option value="{r.number}">№{r.number} — {r.category} ({r.price_per_night:,} ₽)</option>'
